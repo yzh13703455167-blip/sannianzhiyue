@@ -1,0 +1,19 @@
+{
+  "name": "三年之约",
+  "short_name": "三年之约",
+  "description": "用番茄钟记录专注时光，积累经验、突破境界，回顾修炼历程。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070a14",
+  "theme_color": "#070a14",
+  "icons": [
+    {
+      "src": "./focus.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "修炼背词 · 测试版",
+  "short_name": "修炼背词测试",
+  "description": "修炼式六级背单词工具的测试版：可快速推进境界，数据与正式版完全隔离。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12080f",
+  "theme_color": "#1a1020",
+  "icons": [
+    {
+      "src": "./focus.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

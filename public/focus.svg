@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <circle cx="90" cy="90" r="86" fill="#10182d" stroke="#b0d6e5" stroke-width="3"/>
+  <circle cx="90" cy="90" r="68" fill="none" stroke="#77adb9" stroke-width="3" stroke-dasharray="1 8"/>
+  <path d="M90 30Q94 86 150 90Q94 94 90 150Q86 94 30 90Q86 86 90 30" fill="#ffe2a1"/>
+  <circle cx="90" cy="90" r="8" fill="#10182d"/>
+</svg>

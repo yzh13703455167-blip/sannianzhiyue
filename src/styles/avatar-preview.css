@@ -1,0 +1,194 @@
+body.avatar-preview-body {
+  min-width: 300px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(232, 196, 106, 0.06), transparent 650px),
+    #060a13;
+}
+
+.avatar-preview {
+  width: min(1600px, 100%);
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 28px) 16px
+    calc(env(safe-area-inset-bottom, 0px) + 40px);
+}
+
+.avatar-preview__header {
+  margin: 0 0 25px;
+}
+
+.avatar-preview__back {
+  display: inline-block;
+  padding: 7px 0;
+  margin-bottom: 13px;
+  color: #d3b981;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.avatar-preview__header h1 {
+  color: #efdab0;
+  font-family: var(--font-serif);
+  font-size: clamp(26px, 3.5vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.avatar-preview__header p {
+  margin-top: 9px;
+  color: #a7adbc;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.avatar-preview__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(211, 185, 129, 0.2);
+}
+
+.avatar-preview__switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.avatar-preview__switch button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid rgba(221, 189, 116, 0.5);
+  border-radius: 10px;
+  background: rgba(232, 196, 106, 0.035);
+  color: #e7cf9e;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.avatar-preview__switch button[aria-pressed="true"] {
+  border-color: #dfbf76;
+  background: #dfbf76;
+  color: #201b12;
+}
+
+.avatar-preview__switch button:focus-visible,
+.avatar-preview__back:focus-visible {
+  outline: 2px solid #f5dda7;
+  outline-offset: 4px;
+}
+
+.avatar-preview__count {
+  margin: 15px 0;
+  color: #a9adba;
+  font-size: 13px;
+}
+
+.avatar-preview__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.avatar-preview-card {
+  min-width: 0;
+  padding: 18px 12px 10px;
+  border: 1px solid rgba(202, 171, 109, 0.32);
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(72, 82, 105, 0.1), transparent 75%),
+    rgba(10, 15, 26, 0.86);
+  overflow: visible;
+}
+
+.avatar-preview-card__heading {
+  position: relative;
+  min-height: 55px;
+  text-align: center;
+}
+
+.avatar-preview-card__heading h2 {
+  color: #e7ce97;
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.avatar-preview-card__heading p {
+  margin-top: 2px;
+  color: #a8acb8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.avatar-preview-card__number {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  color: #91836a;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.avatar-preview-card__art {
+  display: grid;
+  min-height: 324px;
+  place-items: center;
+  isolation: isolate;
+  overflow: visible;
+}
+
+/* 每张图保留完整的 240 × 300 范围，覆盖主页面的自适应布局规则。 */
+.avatar-preview-card .avatar-stage {
+  grid-area: auto;
+  width: 240px;
+  height: 300px;
+  aspect-ratio: 4 / 5;
+  margin: 0;
+  align-self: center;
+}
+
+.avatar-preview-card .avatar-aura {
+  width: 110%;
+  height: 110%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.avatar-preview-card .avatar-svg {
+  overflow: visible;
+}
+
+@media (min-width: 620px) {
+  .avatar-preview {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .avatar-preview__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .avatar-preview__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .avatar-preview__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1460px) {
+  .avatar-preview__grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

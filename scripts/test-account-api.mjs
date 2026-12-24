@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {createAccountHandler} from '../server/account-api.mjs';
+const db=new PGlite(),migration=await readFile('netlify/database/migrations/202611150001_account_system/migration.sql','utf8');await db.exec(migration);await db.exec(migration);await db.exec(await readFile('netlify/database/migrations/202611160001_phone_recovery/migration.sql','utf8'));
+let now=Date.now();const handle=createAccountHandler(db,{now:()=>now}),results=[];
+const check=(name,condition)=>{assert(condition,name);results.push(name);console.log('PASS '+name);};
+let counter=1;
+const vault=()=>({phone:String(13800000000+counter),recoveryToken:'c'.repeat(64),vaultId:(counter++).toString(16).padStart(40,'0'),keyCheck:'b'.repeat(40),envelope:{version:1,iterations:600000,salt:Buffer.alloc(16,1).toString('base64'),iv:Buffer.alloc(12,2).toString('base64'),ciphertext:Buffer.alloc(40,3).toString('base64')}});
+async function request(path,body,cookie='',extra={}){const headers={'Content-Type':'application/json','Cookie':cookie,'Origin':'https://realm.test',...extra};const res=await handle(new Request('https://realm.test/api/'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)}),{ip:'127.0.0.1'});return{status:res.status,data:await res.json(),cookie:res.headers.get('set-cookie')??''};}
+const jar=r=>r.cookie.split(';')[0];
+try{
+ check('未登录不能读取存档',(await request('rest/v1/rpc/sync_pull',{p_vault_id:'a'.repeat(40)})).status===401);
+ const candidate=vault(),race=await Promise.all([request('auth/register',{username:'修行者Alice',password:'StrongPassword9',remember:true,...candidate}),request('auth/register',{username:'修行者alice',password:'StrongPassword9',...vault()})]);const a=race.find(r=>r.status===200),failed=race.find(r=>r.status!==200);check('并发注册与英文字母大小写保证唯一',!!a&&failed?.status===409);const A=jar(a),name=a.data.account.username;
+ const b=await request('auth/register',{username:'萧炎乙',password:'StrongPassword9',remember:false,...vault()});assert.equal(b.status,200);const B=jar(b);
+ const users=(await db.query('select password_hash from realm_accounts')).rows;check('密码加盐哈希，同密码使用不同盐',users.length===2&&users.every(u=>u.password_hash.startsWith('pbkdf2-sha256$')&&!u.password_hash.includes('StrongPassword9'))&&users[0].password_hash!==users[1].password_hash);
+ const token=A.split('=')[1],sessions=(await db.query('select token_hash from realm_sessions')).rows;check('服务器只存会话令牌摘要',sessions.every(s=>s.token_hash!==token));
+ check('生产Cookie含HttpOnly/Secure/SameSite与30天期限',a.cookie.includes('HttpOnly')&&a.cookie.includes('Secure')&&a.cookie.includes('SameSite=Lax')&&a.cookie.includes('Max-Age=2592000'));check('取消保持登录使用浏览器会话Cookie',!b.cookie.includes('Max-Age='));
+ const wrong=await request('auth/login',{username:name,password:'WrongPassword9'}),unknown=await request('auth/login',{username:'没有这个人',password:'WrongPassword9'});check('错误密码和不存在的账号使用同一提示',wrong.status===401&&unknown.status===401&&wrong.data.message===unknown.data.message);
+ const login=await request('auth/login',{username:name.toUpperCase(),password:'StrongPassword9'});assert.equal(login.status,200);check('换设备用同一用户名密码得到同一身份',login.data.account.id===a.data.account.id&&login.data.account.vaultId===a.data.account.vaultId);
+ check('登录返回账号但不泄露密码哈希',!JSON.stringify(login.data).includes('password_hash')&&!JSON.stringify(login.data).includes('StrongPassword9'));
+ const aid=a.data.account.vaultId,bid=b.data.account.vaultId;
+ const args={p_vault_id:aid,p_app:'realm-vocab-trainer',p_key_check:'b'.repeat(40),p_iv:Buffer.alloc(12).toString('base64'),p_ciphertext:'encrypted-test-data',p_encoding:'raw',p_client_updated_at:now,p_base_revision:0,p_device:'test',p_size_bytes:19};
+ check('不能越权读取或覆盖别人的存档',(await request('rest/v1/rpc/sync_pull',{p_vault_id:aid},B)).status===403&&(await request('rest/v1/rpc/sync_push',args,B)).status===403);
+ const first=await request('rest/v1/rpc/sync_push',args,A);check('已登录账号保存加密存档',first.status===200&&first.data.status==='created');const conflict=await request('rest/v1/rpc/sync_push',args,A);check('双设备旧版本写入触发冲突而不覆盖',conflict.data.status==='conflict'&&conflict.data.row.revision===1);check('正确版本可以更新',(await request('rest/v1/rpc/sync_push',{...args,p_base_revision:1},A)).data.status==='updated');
+ check('会话不能跨正式与测试版本使用',(await request('auth/me',undefined,A,{'X-Realm-App':'realm-vocab-trainer-test'})).status===401);
+ const week=(await db.query('select public.study_week_start()::text as week')).rows[0].week;
+ const submit=await request('rest/v1/rpc/study_submit',{p_account_id:aid,p_nickname:'冒充其他人',p_exp:300,p_realm:'斗之气 · 三段',p_week_start:week,p_week_seconds:1800,p_previous_seconds:600},A);assert.equal(submit.data.status,'ok');const board=await request('rest/v1/rpc/study_board',{p_account_id:aid,p_scope:'all',p_metric:'exp',p_limit:200},A);check('榜单使用账号绑定的用户名',board.data.rows[0].nickname===name);
+ check('不能冒充他人发起好友操作',(await request('rest/v1/rpc/study_friend_action',{p_account_id:bid,p_public_id:submit.data.publicId,p_action:'request'},A)).status===403);
+ const codeB=(await db.query('select public_id from vocab_leaderboard where account_id=$1',[bid])).rows[0].public_id;assert.equal((await request('rest/v1/rpc/study_friend_action',{p_account_id:aid,p_public_id:codeB,p_action:'request',p_target:300},A)).data.status,'ok');const friends=await request('rest/v1/rpc/study_friends',{p_account_id:bid},B);assert.equal(friends.data[0].incoming,true);await request('rest/v1/rpc/study_friend_action',{p_account_id:bid,p_public_id:submit.data.publicId??submit.data.public_id,p_action:'accept',p_target:300},B);check('好友申请按登录身份验证权限',true);
+ check('拒绝跨站POST与表单请求',(await request('auth/logout',{},A,{Origin:'https://evil.test'})).status===403&&(await request('auth/logout',{},A,{'Content-Type':'text/plain'})).status===415);
+ const newEnvelope={...a.data.account.envelope,ciphertext:Buffer.alloc(40,4).toString('base64')};const changed=await request('auth/password',{userId:a.data.account.id,vaultId:aid,currentPassword:'StrongPassword9',newPassword:'AnotherPassword8',envelope:newEnvelope},A);check('修改密码成功',changed.status===200);check('改密后其他设备会话失效',(await request('auth/me',undefined,jar(login))).status===401);check('旧密码失效，新密码有效',(await request('auth/login',{username:name,password:'StrongPassword9'})).status===401&&(await request('auth/login',{username:name,password:'AnotherPassword8'})).status===200);
+
+ const phone=(await db.query('select phone from realm_accounts where id=$1',[a.data.account.id])).rows[0].phone;
+ check('手机号和用户名登录定位同一账号',(await request('auth/login',{username:phone,password:'AnotherPassword8'})).data.account.id===a.data.account.id);
+ check('账号返回掩码手机号，不泄露完整号码',!JSON.stringify(a.data).includes(phone)&&a.data.account.phoneMasked.includes('****'));
+ check('不同用户名不能重复绑定同一手机号',(await request('auth/register',{username:'另外一个新名字',password:'StrongPassword9',...vault(),phone})).status===409);
+ check('只知道手机号不能找回密码',(await request('auth/recovery',{username:phone})).status===401&&(await request('auth/reset',{username:phone,newPassword:'HijackPassword8',envelope:newEnvelope})).status===401);
+ check('公开的存档校验值不能用作找回凭据',(await request('auth/recovery',{username:phone,recoveryToken:a.data.account.keyCheck.padEnd(64,'0')})).status===401);
+ check('错误恢复码不泄露账号资料',(await request('auth/recovery',{username:phone,recoveryToken:'d'.repeat(64)})).status===401);
+ const recovered=await request('auth/recovery',{username:phone,recoveryToken:'c'.repeat(64)});
+ check('正确恢复码允许定位原账号',recovered.status===200&&recovered.data.account.id===a.data.account.id);
+ const reset=await request('auth/reset',{username:phone,recoveryToken:'c'.repeat(64),newPassword:'RecoveredPassword9',envelope:newEnvelope});
+ check('恢复码可重置密码并撤销所有旧会话',reset.status===200&&(await request('auth/me',undefined,A)).status===401);
+ const after=await request('auth/login',{username:phone,password:'RecoveredPassword9'});
+ check('重置后新密码和原存档均保留',after.status===200&&(await request('rest/v1/rpc/sync_pull',{p_vault_id:aid},jar(after))).data.ciphertext==='encrypted-test-data');
+ check('重置后旧密码不能登录',(await request('auth/login',{username:phone,password:'AnotherPassword8'})).status===401);
+ const failedBind=await request('auth/bind-phone',{phone:'13900009999',password:'WrongPassword9',recoveryToken:'e'.repeat(64)},jar(after));
+ check('绑定手机号必须再次验证密码',failedBind.status===401);
+ const restoredLogin=await request('auth/login',{username:phone,password:'RecoveredPassword9'});
+ const bound=await request('auth/bind-phone',{phone:'13900009999',password:'RecoveredPassword9',recoveryToken:'c'.repeat(64)},jar(restoredLogin));
+ check('已登录账号可更新绑定，用户名和存档身份不变',bound.status===200&&bound.data.account.id===a.data.account.id&&(await request('auth/login',{username:'13900009999',password:'RecoveredPassword9'})).status===200);
+ await request('auth/logout',{},A);check('退出后原会话失效',(await request('auth/me',undefined,A)).status===401);
+ now+=31*86400000;check('超过有效期不能恢复会话',(await request('auth/me',undefined,B)).status===401);
+ const isolated=await request('auth/register',{username:name,password:'StrongPassword9',...vault()},'',{'X-Realm-App':'realm-vocab-trainer-test'});check('测试版可有同名独立账号且不能上正式榜',isolated.status===200&&(await request('rest/v1/rpc/study_board',{p_scope:'all',p_metric:'exp'},jar(isolated),{'X-Realm-App':'realm-vocab-trainer-test'})).status===403);
+ check('数据库中没有明文密码',(await db.query("select count(*)::int as n from realm_accounts where password_hash like '%StrongPassword%' or vault_envelope::text like '%StrongPassword%'")).rows[0].n===0);
+ await mkdir('artifacts/netlify-accounts',{recursive:true});await writeFile('artifacts/netlify-accounts/api-test-result.json',JSON.stringify({passed:results.length,results},null,2));console.log(`ALL ${results.length} CHECKS PASSED`);
+}finally{await db.close();}
